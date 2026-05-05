@@ -1,0 +1,1372 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!60!black
+}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remarque}
+\newtheorem{assumption}{Hypothèse}
+
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Corr}{Corr}
+\DeclareMathOperator{\Law}{Law}
+
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\sigimp}{\sigma_{\mathrm{imp}}}
+\newcommand{\sigloc}{\sigma_{\mathrm{loc}}}
+\newcommand{\aeff}{\alpha_{\mathrm{eff}}}
+\newcommand{\nueff}{\nu_{\mathrm{eff}}}
+\newcommand{\rhoeff}{\rho_{\mathrm{eff}}}
+
+\title{
+  Projection SABR effective d'un modèle cross/multifactoriel\\
+  et correction SLV régularisée autour du noyau effectif
+}
+\author{Note de recherche}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Cette note formalise une idée de travail utile pour un desk de calibration :
+un modèle cross ou multifactoriel de type SABR peut générer une dynamique riche,
+mais son smile vanille, à maturité fixée, peut se projeter très efficacement sur
+un SABR effectif à peu de paramètres observables. On dérive ici une projection
+au premier ordre, avec formules explicites pour
+\(\aeff\), \(\nueff\) et \(\rhoeff\), puis on introduit une correction
+stochastic-local volatility (SLV) autour de ce SABR effectif. La leverage function
+\(L(t,x)\) est interprétée comme une correction minimale et régularisée, non
+comme une interpolation libre de quotes. La condition de calibration SLV utilisée
+est celle du cours de Julien Guyon :
+\[
+  L(t,K)^2\,\E\!\left[\aeff^2 A_t^2 \mid X_t=K\right]
+  = \sigloc^2(t,K).
+\]
+Les résultats de projection sont asymptotiques et doivent être lus comme une
+analyse de premier ordre, non comme une égalité exacte globale entre les modèles.
+\end{abstract}
+
+\tableofcontents
+
+\section*{Notation générale}
+\addcontentsline{toc}{section}{Notation générale}
+
+On travaille principalement dans le cas lognormal, c'est-à-dire
+\[
+  \frac{\dd X_t}{X_t}
+  = \alpha_1 A_t^1\,\dd W_t^1
+  + \alpha_2 A_t^2\,\dd W_t^2,
+  \qquad
+  \dd A_t^i = \nu_i A_t^i\,\dd Z_t^i,\quad i=1,2.
+\]
+Cela correspond au cas SABR \(\beta=1\). Lorsque le desk parle de SABR à
+\(\beta\) fixé, le point essentiel reste le même : une fois \(\beta\) fixé,
+les paramètres principalement visibles par un smile à maturité fixée sont un
+niveau, un skew et une convexité. Les formules explicites ci-dessous sont
+écrites pour \(\beta=1\), ce qui est le cadre naturel du modèle
+\(\dd X_t/X_t\). Pour \(\beta\neq 1\), on peut refaire une analyse locale en
+remplaçant le facteur \(X_t\) par \(X_t^\beta\), ou en gelant
+\(X_t^{\beta-1}\) autour du forward initial dans une approximation courte
+maturité. L'interprétation dimensionnelle reste identique, mais les coefficients
+contiennent alors des facteurs supplémentaires dépendant du niveau du forward.
+
+On note
+\[
+  a_i := \alpha_i A_0^i,\qquad i=1,2,
+\]
+les contributions initiales de volatilité. Les corrélations instantanées sont
+notées
+\[
+\begin{aligned}
+  \dd W_t^1\,\dd W_t^2 &= c\,\dd t,\\
+  \dd W_t^i\,\dd Z_t^j &= \rho_{ij}\,\dd t,\qquad i,j\in\{1,2\},\\
+  \dd Z_t^1\,\dd Z_t^2 &= r\,\dd t.
+\end{aligned}
+\]
+Autrement dit, la matrice de corrélation du vecteur
+\((W^1,W^2,Z^1,Z^2)\) est
+\[
+  \mathcal R =
+  \begin{pmatrix}
+    1 & c & \rho_{11} & \rho_{12}\\
+    c & 1 & \rho_{21} & \rho_{22}\\
+    \rho_{11} & \rho_{21} & 1 & r\\
+    \rho_{12} & \rho_{22} & r & 1
+  \end{pmatrix},
+\]
+supposée symétrique positive. Cette contrainte est importante : toutes les
+formules algébriques ci-dessous n'ont un sens probabiliste que si les
+corrélations proposées définissent bien un système brownien.
+
+\section{I. Problème et motivation}
+
+\subsection{Pourquoi un SABR effectif à \(\beta\) fixé ne peut pas fitter
+arbitrairement cinq points indépendants}
+
+Un SABR standard, à \(\beta\) fixé, est essentiellement décrit, pour une
+maturité donnée, par trois paramètres calibrables :
+\[
+  \alpha,\qquad \nu,\qquad \rho.
+\]
+Dans la pratique, ces trois paramètres contrôlent approximativement :
+\begin{itemize}[leftmargin=*]
+  \item le niveau de volatilité, en particulier l'ATM ;
+  \item la pente du smile, ou skew ;
+  \item la courbure du smile, ou convexité.
+\end{itemize}
+Cette lecture est visible dans les formules asymptotiques de type Hagan :
+\(\alpha\) fixe le niveau dominant, \(\rho\nu\) intervient fortement dans le
+skew, et \(\nu^2\), ainsi que des combinaisons de \(\rho\), contrôlent la
+convexité.
+
+Si l'on impose cinq volatilités implicites indépendantes
+\[
+  \sigimp(K_1,T),\ldots,\sigimp(K_5,T),
+\]
+on impose en général cinq contraintes scalaires. Trois paramètres ne peuvent
+pas satisfaire arbitrairement cinq contraintes indépendantes. Au mieux, le
+calibrage SABR résout un problème de moindres carrés :
+\[
+  \min_{\alpha,\nu,\rho}
+  \sum_{i=1}^5 w_i
+  \left(
+    \sigimp^{\mathrm{SABR}}(K_i,T;\alpha,\nu,\rho,\beta)
+    - \sigimp^{\mathrm{mkt}}(K_i,T)
+  \right)^2.
+\]
+Le fait que les cinq points ne soient pas exactement fittés n'est donc pas
+forcément un échec numérique. Il peut simplement refléter une contrainte de
+dimension : la variété des smiles atteignables par SABR à \(\beta\) fixé est
+de dimension au plus trois, alors qu'un vecteur de cinq quotes vit dans
+\(\R^5\).
+
+\subsection{Un problème d'identifiabilité, pas seulement de calibration}
+
+Le modèle multifactoriel possède davantage de paramètres :
+\[
+  \theta =
+  (\alpha_1,\alpha_2,\nu_1,\nu_2,c,\rho_{11},\rho_{12},
+   \rho_{21},\rho_{22},r,\ldots).
+\]
+On pourrait donc espérer que ces paramètres supplémentaires permettent de
+fitter davantage de points de smile. Cependant, les vanilles à maturité fixée
+ne voient que la loi marginale de \(X_T\). Elles ne voient pas directement :
+\begin{itemize}[leftmargin=*]
+  \item la trajectoire complète de \(X\) ;
+  \item la décomposition de la variance entre les facteurs \(A^1\) et \(A^2\) ;
+  \item la structure détaillée des corrélations entre tous les browniens ;
+  \item les observables forward-start, cliquet, VIX-like ou path-dependent qui
+        révéleraient plus directement la dynamique.
+\end{itemize}
+Il peut donc exister plusieurs vecteurs de paramètres multifactoriels produisant
+des smiles vanilles presque identiques. Le problème est alors un problème
+d'identifiabilité : les paramètres supplémentaires existent dans la dynamique,
+mais ils ne sont pas nécessairement identifiables par les seules options
+vanilles d'une maturité donnée.
+
+\subsection{Risque d'overfit si l'on ajoute des paramètres sans structure}
+
+Ajouter des degrés de liberté sans discipline peut donner un fit apparent très
+bon mais instable :
+\begin{itemize}[leftmargin=*]
+  \item les paramètres calibrés peuvent changer fortement lorsqu'une quote
+        bouge légèrement ;
+  \item le modèle peut interpoler le bruit de marché plutôt que la structure
+        économique ;
+  \item les hedges deviennent instables ;
+  \item les prix d'exotiques peuvent être dominés par des paramètres non
+        identifiés par les vanilles.
+\end{itemize}
+L'objectif raisonnable n'est donc pas de remplacer un SABR robuste par un modèle
+plus flexible sans contrôle. L'objectif est plutôt :
+\[
+  \text{projection effective robuste}
+  \quad + \quad
+  \text{correction minimale et régularisée}.
+\]
+Le SABR effectif donne un noyau dynamique parcimonieux. La correction SLV mesure
+et corrige l'erreur de projection, sans transformer le calibrage en interpolation
+libre.
+
+\section{II. Projection du modèle cross vers un SABR effectif}
+
+\subsection{Modèle cross/multifactoriel}
+
+On part du modèle
+\begin{equation}
+  \frac{\dd X_t}{X_t}
+  =
+  \alpha_1 A_t^1\,\dd W_t^1
+  +
+  \alpha_2 A_t^2\,\dd W_t^2,
+  \label{eq:cross-model}
+\end{equation}
+avec
+\begin{equation}
+  \dd A_t^1 = \nu_1 A_t^1\,\dd Z_t^1,
+  \qquad
+  \dd A_t^2 = \nu_2 A_t^2\,\dd Z_t^2.
+  \label{eq:vol-factors}
+\end{equation}
+Les browniens ne sont pas supposés indépendants. On impose les corrélations
+définies dans la section de notation.
+
+\subsection{Variance instantanée scalaire}
+
+La variance instantanée de \(\dd X_t/X_t\), conditionnellement à
+\(\mathcal F_t\), est
+\begin{equation}
+  v_t^2
+  =
+  \alpha_1^2 (A_t^1)^2
+  +
+  \alpha_2^2 (A_t^2)^2
+  +
+  2c\,\alpha_1\alpha_2 A_t^1 A_t^2.
+  \label{eq:instantaneous-variance}
+\end{equation}
+En effet,
+\[
+\begin{aligned}
+  \left(\alpha_1 A_t^1\,\dd W_t^1
+  + \alpha_2 A_t^2\,\dd W_t^2\right)^2
+  &=
+  \left[
+    \alpha_1^2(A_t^1)^2
+    +\alpha_2^2(A_t^2)^2
+    +2c\alpha_1\alpha_2 A_t^1A_t^2
+  \right]\dd t.
+\end{aligned}
+\]
+Au temps initial,
+\begin{equation}
+  v_0^2 = a_1^2+a_2^2+2c\,a_1a_2,
+  \qquad
+  a_i=\alpha_i A_0^i.
+  \label{eq:v0}
+\end{equation}
+On supposera \(v_0>0\).
+
+\subsection{Brownien effectif portant le sous-jacent}
+
+Lorsque \(v_t>0\), on définit
+\begin{equation}
+  \dd B_t
+  :=
+  \frac{
+    \alpha_1 A_t^1\,\dd W_t^1
+    +
+    \alpha_2 A_t^2\,\dd W_t^2
+  }{v_t}.
+  \label{eq:effective-brownian}
+\end{equation}
+Alors
+\[
+  \dd B_t^2 = \dd t.
+\]
+Sous les conditions usuelles de continuité et d'adaptation, le théorème de
+caractérisation de Lévy permet d'interpréter \(B\) comme un brownien dans la
+filtration du modèle. Ainsi le modèle cross s'écrit exactement sous la forme
+\begin{equation}
+  \frac{\dd X_t}{X_t}=v_t\,\dd B_t.
+  \label{eq:scalar-vol}
+\end{equation}
+La difficulté n'a donc pas disparu : elle est maintenant portée par la dynamique
+non triviale de \(v_t\), qui est une fonction des deux facteurs \(A^1,A^2\).
+
+\subsection{Développement au premier ordre autour de \(t=0\)}
+
+La solution de \(\dd A_t^i=\nu_i A_t^i\,\dd Z_t^i\) est
+\[
+  A_t^i
+  =
+  A_0^i
+  \exp\!\left(\nu_i Z_t^i-\frac12\nu_i^2 t\right).
+\]
+Pour une analyse courte maturité ou petite vol-of-vol, on écrit au premier
+ordre
+\begin{equation}
+  A_t^i
+  \simeq
+  A_0^i\left(1+\nu_i Z_t^i\right),
+  \qquad i=1,2,
+  \label{eq:A-first-order}
+\end{equation}
+en négligeant les termes quadratiques en \(Z\) et les termes d'ordre \(t\).
+Cette étape est asymptotique : elle ne prétend pas donner la dynamique exacte
+de \(v_t\) à temps fini.
+
+En remplaçant dans \eqref{eq:instantaneous-variance}, on obtient :
+\[
+\begin{aligned}
+  \alpha_1^2(A_t^1)^2
+  &\simeq
+  a_1^2\left(1+2\nu_1 Z_t^1\right),\\
+  \alpha_2^2(A_t^2)^2
+  &\simeq
+  a_2^2\left(1+2\nu_2 Z_t^2\right),\\
+  2c\alpha_1\alpha_2 A_t^1 A_t^2
+  &\simeq
+  2c\,a_1a_2
+  \left(1+\nu_1 Z_t^1+\nu_2 Z_t^2\right).
+\end{aligned}
+\]
+Donc
+\begin{equation}
+  v_t^2
+  \simeq
+  v_0^2+B_1Z_t^1+B_2Z_t^2,
+  \label{eq:v2-first-order}
+\end{equation}
+avec
+\begin{equation}
+  B_1 = 2\nu_1 a_1(a_1+c a_2),
+  \qquad
+  B_2 = 2\nu_2 a_2(a_2+c a_1).
+  \label{eq:B1B2}
+\end{equation}
+Ces deux coefficients mesurent la sensibilité de la variance instantanée
+scalaire aux deux facteurs de volatilité.
+
+\subsection{Réduction de la combinaison gaussienne à un brownien effectif}
+
+La combinaison
+\[
+  B_1Z_t^1+B_2Z_t^2
+\]
+est gaussienne centrée. Comme
+\[
+  \dd Z_t^1\,\dd Z_t^2=r\,\dd t,
+\]
+sa variance est
+\begin{equation}
+  \Var(B_1Z_t^1+B_2Z_t^2)
+  =
+  D^2 t,
+  \qquad
+  D^2 := B_1^2+B_2^2+2rB_1B_2.
+  \label{eq:D}
+\end{equation}
+Si \(D>0\), on définit
+\begin{equation}
+  Z_t^{\mathrm{eff}}
+  :=
+  \frac{B_1Z_t^1+B_2Z_t^2}{D}.
+  \label{eq:Zeff}
+\end{equation}
+Alors \(Z^{\mathrm{eff}}\) est un brownien. La formule
+\eqref{eq:v2-first-order} devient
+\begin{equation}
+  v_t^2
+  \simeq
+  v_0^2 + D Z_t^{\mathrm{eff}}.
+  \label{eq:v2-Zeff}
+\end{equation}
+
+\subsection{Identification d'un SABR effectif}
+
+On cherche un SABR effectif lognormal normalisé par \(A_0^{\mathrm{eff}}=1\) :
+\begin{equation}
+  \frac{\dd X_t}{X_t}
+  =
+  \aeff A_t^{\mathrm{eff}}\,\dd B_t,
+  \qquad
+  \dd A_t^{\mathrm{eff}}
+  =
+  \nueff A_t^{\mathrm{eff}}\,\dd Z_t^{\mathrm{eff}},
+  \qquad
+  \dd B_t\,\dd Z_t^{\mathrm{eff}}
+  =
+  \rhoeff\,\dd t.
+  \label{eq:effective-sabr}
+\end{equation}
+Au premier ordre,
+\[
+  A_t^{\mathrm{eff}}
+  \simeq
+  1+\nueff Z_t^{\mathrm{eff}},
+\]
+et donc
+\[
+  \left(\aeff A_t^{\mathrm{eff}}\right)^2
+  \simeq
+  \aeff^2
+  \left(1+2\nueff Z_t^{\mathrm{eff}}\right).
+\]
+L'identification avec \eqref{eq:v2-Zeff} donne
+\begin{equation}
+  \boxed{
+    \aeff = v_0
+    =
+    \sqrt{a_1^2+a_2^2+2c\,a_1a_2}
+  }
+  \label{eq:alpha-eff}
+\end{equation}
+et
+\begin{equation}
+  \boxed{
+    \nueff
+    =
+    \frac{D}{2v_0^2}
+    =
+    \frac{
+      \sqrt{B_1^2+B_2^2+2rB_1B_2}
+    }{
+      2(a_1^2+a_2^2+2c\,a_1a_2)
+    }.
+  }
+  \label{eq:nu-eff}
+\end{equation}
+
+Il reste à identifier la corrélation effective entre le brownien du sous-jacent
+et le brownien de volatilité. Au temps initial, le brownien portant \(X\) est
+\begin{equation}
+  \dd B_t^{(0)}
+  =
+  \frac{a_1\,\dd W_t^1+a_2\,\dd W_t^2}{v_0}.
+  \label{eq:B0}
+\end{equation}
+Or
+\[
+  \dd Z_t^{\mathrm{eff}}
+  =
+  \frac{B_1\,\dd Z_t^1+B_2\,\dd Z_t^2}{D}.
+\]
+On obtient donc
+\begin{equation}
+  \boxed{
+  \rhoeff
+  =
+  \frac{
+    a_1(B_1\rho_{11}+B_2\rho_{12})
+    +
+    a_2(B_1\rho_{21}+B_2\rho_{22})
+  }{
+    v_0 D
+  }.
+  }
+  \label{eq:rho-eff}
+\end{equation}
+De façon équivalente, en utilisant \(D=2v_0^2\nueff\),
+\[
+  \rhoeff\nueff
+  =
+  \frac{
+    a_1(B_1\rho_{11}+B_2\rho_{12})
+    +
+    a_2(B_1\rho_{21}+B_2\rho_{22})
+  }{
+    2v_0^3
+  }.
+\]
+Si \(D=0\), la variance instantanée n'a pas de mouvement stochastique au premier
+ordre dans cette projection. On peut alors poser \(\nueff=0\); \(\rhoeff\) n'est
+plus identifiable au premier ordre, puisque la corrélation avec un facteur de
+volatilité absent n'a pas d'effet observable sur le smile.
+
+\begin{remark}
+Les formules \eqref{eq:alpha-eff}--\eqref{eq:rho-eff} donnent une projection
+au premier ordre. Elles capturent le niveau initial, la variance de la variance
+instantanée et la covariance initiale entre rendement et variation de variance.
+Elles ne prouvent pas que les lois de \(X_T\) sont exactement identiques à temps
+fini. Dans des travaux de type cross-FX SABR multifactoriel, des résultats plus
+fins montrent des équivalences à un certain ordre asymptotique, par exemple dans
+un paramètre de petite vol-of-vol. Ici, l'usage desk est de considérer cette
+projection comme le noyau effectif naturel, puis de mesurer ce qui reste via la
+correction SLV.
+\end{remark}
+
+\section{III. Interprétation : pourquoi le smile multifactoriel colle au SABR effectif}
+
+\subsection{Les vanilles voient principalement la loi marginale de \(X_T\)}
+
+Le prix d'un call européen de maturité \(T\) et strike \(K\) est
+\[
+  C(K,T)=D(0,T)\,\E[(X_T-K)^+],
+\]
+où \(D(0,T)\) est le facteur d'actualisation approprié. Pour une maturité fixée,
+la famille de calls en \(K\) encode la loi marginale de \(X_T\), sous réserve de
+conditions de régularité. Elle n'encode pas la dynamique complète de
+\((X_t,A_t^1,A_t^2)_{0\leq t\leq T}\).
+
+Ainsi, deux modèles peuvent avoir :
+\begin{itemize}[leftmargin=*]
+  \item des facteurs de volatilité très différents ;
+  \item des corrélations croisées différentes ;
+  \item des dynamiques conditionnelles différentes ;
+\end{itemize}
+et produire malgré tout des smiles vanilles très proches si la loi marginale de
+\(X_T\) est proche.
+
+\subsection{Recombinaison des paramètres multifactoriels}
+
+Dans la projection ci-dessus, les paramètres multifactoriels entrent d'abord par
+trois quantités effectives :
+\[
+  \aeff,
+  \qquad
+  \nueff,
+  \qquad
+  \rhoeff.
+\]
+Plus précisément :
+\begin{itemize}[leftmargin=*]
+  \item \(\aeff\) agrège les contributions initiales \(a_1,a_2\) et leur
+        corrélation \(c\) ;
+  \item \(\nueff\) agrège les sensibilités \(B_1,B_2\) et la corrélation \(r\)
+        entre les facteurs de volatilité ;
+  \item \(\rhoeff\) agrège les corrélations rendement-volatilité
+        \(\rho_{ij}\), pondérées par les contributions initiales et les
+        sensibilités de variance.
+\end{itemize}
+Il est donc naturel que beaucoup de configurations multifactorielles se
+reprojettent sur des smiles très proches : les vanilles ne séparent pas
+facilement les paramètres primitifs, elles observent surtout certaines
+combinaisons.
+
+\subsection{Degrés de liberté dynamiques non observables par une seule maturité}
+
+Les degrés de liberté supplémentaires du modèle cross peuvent être réels et
+utiles pour d'autres produits :
+\begin{itemize}[leftmargin=*]
+  \item options forward-start ;
+  \item options dépendantes de la trajectoire ;
+  \item produits sensibles à la variance réalisée ;
+  \item smiles multi-maturités ;
+  \item instruments VIX ou variance swap ;
+  \item produits cross dépendant de plusieurs sous-jacents.
+\end{itemize}
+Mais une coupe de smile vanille à maturité fixée peut ne pas les identifier. Le
+fait qu'un modèle multifactoriel colle très bien à un SABR effectif n'est donc
+pas paradoxal : le marché observé à travers ces instruments ne fournit peut-être
+qu'environ trois directions d'information.
+
+\subsection{Matrice de sensibilité et rang effectif}
+
+Pour formaliser cette intuition, considérons une famille de paramètres
+multifactoriels \(\theta=(\theta_1,\ldots,\theta_p)\), et cinq strikes
+\(K_1,\ldots,K_5\). On définit la matrice de sensibilité
+\begin{equation}
+  J_{ij}
+  =
+  \frac{\partial \sigimp(K_i,T;\theta)}{\partial \theta_j},
+  \qquad
+  i=1,\ldots,5,\quad j=1,\ldots,p.
+  \label{eq:sensitivity-matrix}
+\end{equation}
+Si les valeurs singulières de \(J\) vérifient
+\[
+  s_1\geq s_2\geq s_3 \gg s_4,s_5,\ldots,
+\]
+alors le rang effectif de \(J\) est proche de trois. Cela signifie que les
+variations de paramètres multifactoriels ne produisent, au niveau des cinq
+quotes vanilles, que trois directions vraiment observables. Les directions
+associées aux petites valeurs singulières sont faiblement identifiables :
+elles peuvent changer fortement sans modifier significativement le smile.
+
+Cette analyse est très utile empiriquement. Elle permet de distinguer :
+\begin{itemize}[leftmargin=*]
+  \item les paramètres réellement calibrés par les vanilles ;
+  \item les paramètres seulement régularisés, imposés ou choisis par jugement
+        de modèle ;
+  \item les degrés de liberté qui doivent être identifiés par d'autres produits.
+\end{itemize}
+
+\section{IV. Passage au SLV effectif : où est le SABR effectif ?}
+
+\subsection{Le SABR effectif n'est pas abandonné}
+
+Le passage au SLV ne signifie pas que l'on jette le SABR effectif. Au contraire,
+le SABR effectif devient le noyau dynamique de base. On garde
+\[
+  \aeff,\qquad \nueff,\qquad \rhoeff
+\]
+comme résumé parcimonieux du modèle cross, et l'on introduit seulement une
+fonction déterministe \(L(t,x)\) pour corriger localement la diffusion :
+\begin{equation}
+  \frac{\dd X_t}{X_t}
+  =
+  L(t,X_t)\,\aeff A_t\,\dd B_t,
+  \qquad
+  \dd A_t
+  =
+  \nueff A_t\,\dd Z_t,
+  \qquad
+  \dd B_t\,\dd Z_t=\rhoeff\,\dd t.
+  \label{eq:slv-effective}
+\end{equation}
+Ici \(A_0=1\). Le terme \(\aeff A_t\) conserve la dynamique stochastique de
+volatilité héritée de la projection SABR. La leverage function \(L(t,X_t)\)
+ajuste la variance locale vue par les vanilles.
+
+\subsection{Condition de calibration SLV}
+
+Dans un modèle de type
+\[
+  \frac{\dd X_t}{X_t}
+  =
+  \sigma(t,X_t,A_t)\,\dd B_t,
+\]
+la variance locale compatible avec la loi marginale de \(X_t\) est donnée par
+la formule de Gyöngy :
+\[
+  \sigloc^2(t,K)
+  =
+  \E\!\left[
+    \sigma^2(t,X_t,A_t)
+    \mid X_t=K
+  \right].
+\]
+Dans le modèle \eqref{eq:slv-effective},
+\[
+  \sigma(t,X_t,A_t)
+  =
+  L(t,X_t)\,\aeff A_t.
+\]
+Comme \(L(t,X_t)=L(t,K)\) conditionnellement à \(X_t=K\), la condition devient
+\begin{equation}
+  \boxed{
+  L(t,K)^2\,
+  \E\!\left[
+    \aeff^2 A_t^2
+    \mid X_t=K
+  \right]
+  =
+  \sigloc^2(t,K).
+  }
+  \label{eq:guyon-condition}
+\end{equation}
+On en déduit formellement
+\begin{equation}
+  \boxed{
+  L(t,K)
+  =
+  \frac{\sigloc(t,K)}
+  {
+    \sqrt{
+      \E\!\left[\aeff^2 A_t^2\mid X_t=K\right]
+    }
+  }.
+  }
+  \label{eq:leverage-formula}
+\end{equation}
+
+\subsection{Lien avec le cours de Guyon}
+
+La formule \eqref{eq:guyon-condition} est exactement la structure présentée
+dans le cours de Julien Guyon sur la calibration SLV. Dans sa notation typique,
+\[
+  \frac{\dd S_t}{S_t}
+  =
+  (r_t-q_t)\dd t + \sigma(t,S_t)a_t\,\dd W_t,
+\]
+le modèle est calibré au smile local si et seulement si
+\[
+  \sigma(t,K)^2\,\E[a_t^2\mid S_t=K]
+  =
+  \sigloc^2(t,K).
+\]
+La version calibrée s'écrit alors comme une SDE non linéaire au sens de McKean,
+car le coefficient de diffusion dépend de la loi jointe de \((S_t,a_t)\) via
+l'espérance conditionnelle. La méthode particulaire remplace cette loi par la
+mesure empirique des particules simulées, puis estime
+\[
+  \E[a_t^2\mid S_t=K]
+\]
+par régression locale, noyaux ou autres méthodes de smoothing.
+
+Dans notre cadre, on identifie
+\[
+  a_t \equiv A_t,
+  \qquad
+  \sigma(t,x) \equiv L(t,x)\aeff.
+\]
+La correction SLV est donc une extension naturelle du SABR effectif, pas un
+modèle séparé.
+
+\section{V. Éviter l'overfit : formulation régularisée}
+
+\subsection{Pourquoi une leverage function libre peut overfitter}
+
+Une fonction \(L(t,x)\) totalement libre possède une dimension infinie. Si elle
+est choisie uniquement pour faire passer un modèle par quelques quotes, elle
+peut :
+\begin{itemize}[leftmargin=*]
+  \item interpoler du bruit ;
+  \item créer des oscillations artificielles en strike ;
+  \item devenir instable d'une maturité à l'autre ;
+  \item produire des prix d'exotiques non robustes ;
+  \item masquer le fait que le noyau SABR effectif était déjà presque suffisant.
+\end{itemize}
+La bonne question n'est donc pas : \emph{quelle fonction \(L\) fit exactement
+toutes les quotes ?} La bonne question est :
+\[
+  \text{quelle est la plus petite correction régulière autour de }L=1
+  \text{ nécessaire pour expliquer les écarts observés ?}
+\]
+
+\subsection{Paramétrisations positives}
+
+Pour préserver la positivité de la diffusion, deux écritures sont naturelles :
+\[
+  L(t,x)=\exp(g(t,x)),
+\]
+ou, pour une étude perturbative,
+\[
+  L(t,x)=1+\eps\,\ell(t,x),
+  \qquad |\eps\,\ell(t,x)|\ll 1.
+\]
+La première est robuste numériquement, car elle impose \(L>0\). La seconde est
+plus adaptée à l'analyse mathématique de petite correction.
+
+\subsection{Problème variationnel régularisé}
+
+Soit \(\mathcal D=[0,T_{\max}]\times[x_{\min},x_{\max}]\) le domaine de
+calibration utile. On peut poser un problème du type
+\begin{equation}
+\begin{aligned}
+  \min_L\quad
+  &
+  \sum_{i=1}^n w_i
+  \left(
+    \sigimp^{\mathrm{model}}(K_i,T_i;L)
+    -
+    \sigimp^{\mathrm{mkt}}(K_i,T_i)
+  \right)^2
+  \\
+  &+
+  \lambda
+  \iint_{\mathcal D}
+  (L(t,x)-1)^2\,\dd x\,\dd t
+  \\
+  &+
+  \eta
+  \iint_{\mathcal D}
+  |\partial_x L(t,x)|^2\,\dd x\,\dd t
+  \\
+  &+
+  \gamma
+  \iint_{\mathcal D}
+  |\partial_t L(t,x)|^2\,\dd x\,\dd t.
+\end{aligned}
+\label{eq:regularized-problem}
+\end{equation}
+Le rôle des termes est le suivant :
+\begin{itemize}[leftmargin=*]
+  \item le premier terme fit les quotes de marché ;
+  \item le terme en \(\lambda\) garde le modèle proche du SABR effectif
+        \(L=1\) ;
+  \item le terme en \(\eta\) évite les oscillations en strike ;
+  \item le terme en \(\gamma\) évite les instabilités temporelles.
+\end{itemize}
+Dans une implémentation desk, les intégrales peuvent être discrétisées sur une
+grille \((t_m,x_j)\), et pondérées par une mesure pertinente, par exemple une
+densité de présence du sous-jacent, afin de ne pas surpénaliser des régions
+jamais visitées.
+
+\subsection{Correction minimale plutôt que fit parfait}
+
+Le paramètre \(\lambda\) répond à la question :
+\[
+  \text{combien accepte-t-on de s'éloigner du SABR effectif ?}
+\]
+Le paramètre \(\eta\) répond à la question :
+\[
+  \text{combien accepte-t-on de structure locale en strike ?}
+\]
+Le paramètre \(\gamma\) répond à la question :
+\[
+  \text{combien accepte-t-on de variation temporelle ?}
+\]
+Lorsque ces paramètres sont bien choisis, la calibration devient un compromis
+entre fidélité aux quotes et stabilité du modèle. Il s'agit d'une calibration
+robuste, non d'une simple interpolation.
+
+\section{VI. Étude analytique de la correction petite}
+
+\subsection{Linéarisation de la condition de calibration}
+
+Supposons
+\[
+  L(t,x)=1+\eps\,\ell(t,x),
+  \qquad |\eps|\ll 1.
+\]
+Définissons
+\[
+  q_t := \aeff^2 A_t^2,
+\]
+et
+\[
+  m_L(t,K)
+  :=
+  \E_L[q_t\mid X_t=K],
+\]
+où l'indice \(L\) rappelle que la loi de \((X_t,A_t)\) dépend elle-même de la
+leverage function. La variance locale générée par le modèle SLV est
+\[
+  \Sigma_L^2(t,K)
+  =
+  L(t,K)^2\,m_L(t,K).
+\]
+Autour de \(L=1\),
+\[
+  m_L(t,K)
+  =
+  m_0(t,K)
+  +
+  \eps\,\delta m[\ell](t,K)
+  +
+  o(\eps),
+\]
+où
+\[
+  m_0(t,K)
+  =
+  \E_0[q_t\mid X_t=K]
+\]
+est l'espérance conditionnelle sous le SABR effectif non corrigé.
+
+Comme
+\[
+  L(t,K)^2
+  =
+  1+2\eps\,\ell(t,K)+o(\eps),
+\]
+on obtient
+\begin{equation}
+  \Sigma_L^2(t,K)
+  =
+  m_0(t,K)
+  +
+  \eps
+  \left[
+    2\ell(t,K)m_0(t,K)
+    +
+    \delta m[\ell](t,K)
+  \right]
+  +
+  o(\eps).
+  \label{eq:linearized-local-var}
+\end{equation}
+Si la variance locale cible est
+\[
+  \sigloc^2(t,K)
+  =
+  m_0(t,K)+\eps\,\Delta_{\mathrm{loc}}(t,K)+o(\eps),
+\]
+alors la correction linéarisée doit vérifier
+\begin{equation}
+  2\ell(t,K)m_0(t,K)
+  +
+  \delta m[\ell](t,K)
+  \simeq
+  \Delta_{\mathrm{loc}}(t,K).
+  \label{eq:linearized-equation}
+\end{equation}
+
+\subsection{Approximation gelée de la loi}
+
+Une approximation plus simple consiste à négliger au premier ordre le feedback
+de \(L\) sur la loi jointe de \((X_t,A_t)\). Cela revient à poser
+\[
+  \delta m[\ell](t,K)\simeq 0.
+\]
+On obtient alors
+\begin{equation}
+  \ell(t,K)
+  \simeq
+  \frac{
+    \sigloc^2(t,K)-m_0(t,K)
+  }{
+    2m_0(t,K)
+  }.
+  \label{eq:ell-frozen}
+\end{equation}
+Cette formule est heuristique, mais très utile comme diagnostic :
+\begin{itemize}[leftmargin=*]
+  \item si \(\ell\) est petite et régulière, le SABR effectif explique déjà
+        l'essentiel de la structure ;
+  \item si \(\ell\) est grande, la projection SABR rate une composante
+        significative de la variance locale ;
+  \item si \(\ell\) est très oscillante, le smile cible contient peut-être du
+        bruit, une interpolation instable ou une structure non capturée par le
+        noyau effectif.
+\end{itemize}
+
+\subsection{Linéarisation au niveau des volatilités implicites}
+
+On peut aussi raisonner directement sur les quotes. Si
+\[
+  \sigimp_i(L)
+  :=
+  \sigimp(K_i,T_i;L),
+\]
+alors, autour de \(L=1\),
+\[
+  \sigimp_i(1+\eps\ell)
+  =
+  \sigimp_i(1)
+  +
+  \eps\,\mathcal S_i[\ell]
+  +
+  o(\eps),
+\]
+où \(\mathcal S_i\) est une sensibilité fonctionnelle. Formellement, on peut
+écrire
+\[
+  \mathcal S_i[\ell]
+  =
+  \iint_{\mathcal D}
+  G_i(t,x)\,\ell(t,x)\,\dd x\,\dd t,
+\]
+avec un noyau de sensibilité \(G_i\). Le problème régularisé devient alors un
+problème de Tikhonov linéaire :
+\[
+  \min_{\ell}
+  \sum_i w_i
+  \left(
+    \sigimp_i(1)+\mathcal S_i[\ell]-\sigimp_i^{\mathrm{mkt}}
+  \right)^2
+  +\lambda\|\ell\|_{L^2}^2
+  +\eta\|\partial_x\ell\|_{L^2}^2
+  +\gamma\|\partial_t\ell\|_{L^2}^2.
+\]
+Cette formulation donne une façon propre d'étudier les directions de correction
+du SABR effectif.
+
+\section{VII. Plan d'implémentation numérique}
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Calibrer ou identifier le SABR effectif.}
+  Utiliser les formules de projection \eqref{eq:alpha-eff}--\eqref{eq:rho-eff}
+  si les paramètres cross sont connus, ou calibrer \((\aeff,\nueff,\rhoeff)\)
+  sur trois directions robustes du smile.
+
+  \item \textbf{Calculer le smile cible à cinq points.}
+  Les cinq points peuvent provenir du modèle multifactoriel, du marché ou d'un
+  benchmark interne.
+
+  \item \textbf{Construire une interpolation lisse, idéalement arbitrage-free.}
+  À défaut d'une surface complète, imposer au minimum une interpolation monotone
+  et convexe en prix de call, afin d'éviter une Dupire instable.
+
+  \item \textbf{Calculer \(\sigloc(t,K)\) via Dupire si une surface est disponible.}
+  Lorsque seules quelques quotes existent, éviter de prétendre obtenir une
+  surface locale exacte ; utiliser plutôt une surface régularisée ou une cible
+  partielle.
+
+  \item \textbf{Simuler le SABR effectif avec particules.}
+  Simuler
+  \[
+    \frac{\dd X_t}{X_t}=\aeff A_t\,\dd B_t,
+    \qquad
+    \dd A_t=\nueff A_t\,\dd Z_t,
+    \qquad
+    \dd B_t\,\dd Z_t=\rhoeff\,\dd t.
+  \]
+
+  \item \textbf{Estimer
+  \(\E[\aeff^2A_t^2\mid X_t=K]\).}
+  Utiliser une kernel regression, une régression locale, des splines ou une
+  méthode de bins adaptatifs. Par exemple,
+  \[
+    \widehat m(t,K)
+    =
+    \frac{
+      \sum_{n=1}^N
+      \aeff^2(A_t^{(n)})^2
+      \mathcal K_h(X_t^{(n)}-K)
+    }{
+      \sum_{n=1}^N
+      \mathcal K_h(X_t^{(n)}-K)
+    }.
+  \]
+
+  \item \textbf{Calculer une leverage brute.}
+  \[
+    L_{\mathrm{raw}}(t,K)
+    =
+    \frac{\sigloc(t,K)}{\sqrt{\widehat m(t,K)}}.
+  \]
+
+  \item \textbf{Appliquer une régularisation/smoothing à \(L\).}
+  Projeter \(L_{\mathrm{raw}}\) sur une base régulière ou résoudre le problème
+  variationnel \eqref{eq:regularized-problem}.
+
+  \item \textbf{Resimuler le modèle SLV effectif.}
+  Simuler
+  \[
+    \frac{\dd X_t}{X_t}
+    =
+    L(t,X_t)\aeff A_t\,\dd B_t.
+  \]
+  Dans une calibration exacte façon Guyon, l'estimation conditionnelle doit être
+  mise à jour de manière cohérente avec la loi générée par ce même \(L\).
+
+  \item \textbf{Comparer les smiles.}
+  Comparer :
+  \[
+    \text{smile SABR effectif},
+    \qquad
+    \text{smile cible},
+    \qquad
+    \text{smile SLV corrigé}.
+  \]
+
+  \item \textbf{Mesurer la taille de la correction.}
+  Calculer par exemple
+  \[
+    \|L-1\|_{L^2(\mathcal D)},\qquad
+    \|\partial_xL\|_{L^2(\mathcal D)},\qquad
+    \|\partial_tL\|_{L^2(\mathcal D)},
+  \]
+  ainsi que \(\max_{\mathcal D}|L-1|\).
+
+  \item \textbf{Conclure sur l'information non capturée par le SABR effectif.}
+  Si \(L\simeq 1\), la projection SABR est suffisante pour les vanilles
+  étudiées. Si \(L\) s'écarte fortement de \(1\), les cinq points contiennent
+  une structure non capturée par les trois directions effectives.
+\end{enumerate}
+
+\section{VIII. Positionnement recherche}
+
+La contribution peut être formulée ainsi :
+\begin{quote}
+\emph{Regularized SLV correction around an effective SABR projection of a
+multifactor cross model.}
+\end{quote}
+
+L'objectif n'est pas de remplacer SABR. L'objectif est :
+\begin{itemize}[leftmargin=*]
+  \item de projeter proprement le modèle cross sur un SABR effectif ;
+  \item de comprendre quelles combinaisons de paramètres sont réellement vues
+        par les vanilles ;
+  \item de mesurer l'erreur de projection ;
+  \item de corriger cette erreur par la plus petite leverage function régulière
+        compatible avec les quotes.
+\end{itemize}
+
+La leverage function devient alors un outil de diagnostic :
+\[
+  L\simeq 1
+  \quad\Longrightarrow\quad
+  \text{le modèle cross est bien résumé par le SABR effectif},
+\]
+tandis que
+\[
+  L \text{ loin de }1
+  \quad\Longrightarrow\quad
+  \text{le smile cible contient une structure non capturée par la projection}.
+\]
+
+\subsection*{Questions ouvertes}
+\addcontentsline{toc}{subsection}{Questions ouvertes}
+
+\begin{enumerate}[leftmargin=*]
+  \item Quand la projection multifactorielle vers SABR effectif est-elle
+        suffisante ?
+  \item Peut-on caractériser l'espace tangent des smiles atteignables par SABR
+        effectif ?
+  \item La correction SLV minimale est-elle stable par rapport au bruit de
+        marché ?
+  \item Peut-on relier la norme de \(L-1\) à une mesure d'erreur de projection ?
+  \item Peut-on éviter l'overfit par un choix optimal de
+        \(\lambda,\eta,\gamma\) ?
+\end{enumerate}
+
+\section{IX. Version courte à présenter oralement à un manager}
+
+\begin{itemize}[leftmargin=*]
+  \item Un SABR à \(\beta\) fixé a essentiellement trois degrés de liberté :
+        niveau, skew et convexité. Il ne peut donc pas fitter arbitrairement
+        cinq quotes indépendantes.
+  \item Le modèle cross/multifactoriel a plus de paramètres, mais les vanilles
+        à une maturité donnée ne voient que la loi marginale de \(X_T\). Elles
+        identifient surtout des combinaisons effectives de ces paramètres.
+  \item Au premier ordre, le modèle
+        \[
+          \dd X_t/X_t=\alpha_1A_t^1\dd W_t^1+\alpha_2A_t^2\dd W_t^2
+        \]
+        se projette sur un SABR effectif avec
+        \[
+          \aeff=\sqrt{a_1^2+a_2^2+2ca_1a_2},
+        \]
+        \[
+          \nueff=
+          \frac{\sqrt{B_1^2+B_2^2+2rB_1B_2}}{2\aeff^2},
+        \]
+        et
+        \[
+          \rhoeff
+          =
+          \frac{
+            a_1(B_1\rho_{11}+B_2\rho_{12})
+            +a_2(B_1\rho_{21}+B_2\rho_{22})
+          }{
+            \aeff\sqrt{B_1^2+B_2^2+2rB_1B_2}
+          },
+        \]
+        où
+        \[
+          B_1=2\nu_1a_1(a_1+ca_2),
+          \qquad
+          B_2=2\nu_2a_2(a_2+ca_1).
+        \]
+  \item Si ce SABR effectif ne fit pas parfaitement cinq points, on n'ajoute
+        pas une flexibilité libre. On ajoute une leverage function \(L(t,x)\)
+        autour du SABR effectif :
+        \[
+          \dd X_t/X_t=L(t,X_t)\aeff A_t\dd B_t.
+        \]
+  \item La condition SLV de Guyon est
+        \[
+          L(t,K)^2\E[\aeff^2A_t^2\mid X_t=K]=\sigloc^2(t,K).
+        \]
+  \item On régularise \(L\) pour rester proche de \(1\), éviter les oscillations
+        en strike et éviter l'instabilité en temps.
+  \item La taille de \(L-1\) devient un diagnostic : petite correction =
+        SABR effectif suffisant ; grande correction = information non capturée
+        par les trois paramètres effectifs.
+\end{itemize}
+
+\section{X. Version formelle et volontairement rigoureuse pour un rapport}
+
+\subsection{Cadre probabiliste}
+
+Soit
+\[
+  \mathbf U_t=(W_t^1,W_t^2,Z_t^1,Z_t^2)
+\]
+un brownien quadrimensionnel de matrice de corrélation \(\mathcal R\). On suppose
+que \(\mathcal R\) est symétrique positive et que les processus sont définis sur
+un espace probabilisé filtré satisfaisant les conditions usuelles.
+
+\begin{assumption}
+Les constantes \(\alpha_i,A_0^i,\nu_i\) sont positives, \(v_0>0\), et les
+processus \(A^i\) sont les solutions fortes de
+\[
+  \dd A_t^i=\nu_iA_t^i\dd Z_t^i,\qquad A_0^i>0.
+\]
+\end{assumption}
+
+\begin{proposition}[Réduction scalaire exacte de la diffusion instantanée]
+Définissons \(v_t\) par \eqref{eq:instantaneous-variance}. Sur l'ensemble
+\(\{v_t>0\}\), le processus
+\[
+  B_t=\int_0^t
+  \frac{
+    \alpha_1A_s^1\dd W_s^1+\alpha_2A_s^2\dd W_s^2
+  }{
+    v_s
+  }
+\]
+est un brownien continu, et
+\[
+  \frac{\dd X_t}{X_t}=v_t\dd B_t.
+\]
+\end{proposition}
+
+\begin{proof}
+Le processus \(B\) est une martingale locale continue. Sa variation quadratique
+est
+\[
+\begin{aligned}
+  \dd\langle B\rangle_t
+  &=
+  \frac{
+    \alpha_1^2(A_t^1)^2
+    +\alpha_2^2(A_t^2)^2
+    +2c\alpha_1\alpha_2A_t^1A_t^2
+  }{
+    v_t^2
+  }\dd t
+  =
+  \dd t.
+\end{aligned}
+\]
+Par le théorème de Lévy, \(B\) est un brownien. L'identité pour
+\(\dd X_t/X_t\) suit de la définition.
+\end{proof}
+
+\begin{proposition}[Projection SABR au premier ordre]
+Au premier ordre en \((Z_t^1,Z_t^2)\), la variance instantanée vérifie
+\[
+  v_t^2
+  =
+  v_0^2+B_1Z_t^1+B_2Z_t^2+R_t,
+\]
+où \(B_1,B_2\) sont donnés par \eqref{eq:B1B2} et où le reste \(R_t\) contient
+les termes quadratiques en \(Z\) et les termes déterministes d'ordre \(t\).
+Si
+\[
+  D^2=B_1^2+B_2^2+2rB_1B_2>0,
+\]
+alors la projection SABR normalisée \(A_0^{\mathrm{eff}}=1\) est donnée par
+\[
+  \aeff=v_0,
+  \qquad
+  \nueff=\frac{D}{2v_0^2},
+  \qquad
+  \rhoeff=
+  \frac{
+    a_1(B_1\rho_{11}+B_2\rho_{12})
+    +a_2(B_1\rho_{21}+B_2\rho_{22})
+  }{v_0D}.
+\]
+\end{proposition}
+
+\begin{proof}
+La preuve est une identification des trois premiers objets de premier ordre :
+niveau de variance, variance de la perturbation de variance, covariance entre
+rendement instantané et perturbation de variance. Le développement de
+\(A^i\) donne
+\[
+  A_t^i=A_0^i(1+\nu_iZ_t^i)+O_p(t+|Z_t^i|^2).
+\]
+En remplaçant dans \(v_t^2\), on obtient les coefficients \(B_1,B_2\). La
+combinaison \(B_1Z_t^1+B_2Z_t^2\) a variance \(D^2t\), donc elle s'écrit
+\(DZ_t^{\mathrm{eff}}\) pour le brownien défini par
+\eqref{eq:Zeff}. Pour un SABR effectif,
+\[
+  (\aeff A_t^{\mathrm{eff}})^2
+  =
+  \aeff^2(1+2\nueff Z_t^{\mathrm{eff}})+\text{termes d'ordre supérieur}.
+\]
+L'identification donne \(\aeff=v_0\) et \(\nueff=D/(2v_0^2)\). Enfin,
+\(\rhoeff\) est la corrélation instantanée entre
+\[
+  \frac{a_1\dd W_t^1+a_2\dd W_t^2}{v_0}
+  \quad\text{et}\quad
+  \frac{B_1\dd Z_t^1+B_2\dd Z_t^2}{D},
+\]
+ce qui donne la formule annoncée.
+\end{proof}
+
+\begin{proposition}[Condition SLV par projection de Gyöngy]
+Considérons le modèle
+\[
+  \frac{\dd X_t}{X_t}=L(t,X_t)\aeff A_t\dd B_t,
+  \qquad
+  \dd A_t=\nueff A_t\dd Z_t.
+\]
+Si la loi marginale de \(X_t\) doit être celle d'un modèle local volatility
+\[
+  \frac{\dd X_t^{\mathrm{loc}}}{X_t^{\mathrm{loc}}}
+  =
+  \sigloc(t,X_t^{\mathrm{loc}})\dd B_t,
+\]
+alors, sous les hypothèses de régularité permettant d'appliquer le théorème de
+projection mimétique,
+\[
+  L(t,K)^2\E[\aeff^2A_t^2\mid X_t=K]=\sigloc^2(t,K).
+\]
+\end{proposition}
+
+\begin{proof}
+Le coefficient de variance instantanée du modèle SLV est
+\[
+  L(t,X_t)^2\aeff^2A_t^2.
+\]
+La projection mimétique impose que la variance locale égale l'espérance
+conditionnelle de cette variance instantanée sachant \(X_t=K\). Comme
+\(L(t,X_t)=L(t,K)\) sur l'événement conditionnel \(X_t=K\), le facteur \(L\)
+sort de l'espérance, ce qui donne la condition.
+\end{proof}
+
+\subsection{Lecture fonctionnelle de l'identifiabilité}
+
+Soit
+\[
+  F:\theta\mapsto
+  \left(
+    \sigimp(K_1,T;\theta),\ldots,\sigimp(K_n,T;\theta)
+  \right).
+\]
+Le rang local de \(F\) en \(\theta_0\) est le rang de sa différentielle
+\[
+  DF(\theta_0)=J.
+\]
+Si le spectre singulier de \(J\) présente seulement trois directions
+significatives, alors les vanilles ne peuvent pas identifier plus que trois
+combinaisons locales des paramètres. Cette phrase doit être comprise localement
+et numériquement : le rang effectif dépend de la zone de strikes, de la maturité,
+du bruit de marché, de la normalisation des paramètres et du seuil retenu sur
+les valeurs singulières.
+
+\subsection{Formulation variationnelle}
+
+Le problème de calibration SLV régularisée peut être vu comme un problème
+inverse mal posé. La pénalisation
+\[
+  \lambda\|L-1\|^2
+  +\eta\|\partial_xL\|^2
+  +\gamma\|\partial_tL\|^2
+\]
+est une régularisation de Tikhonov/Sobolev. Elle sélectionne, parmi les
+corrections compatibles ou presque compatibles avec les quotes, celle qui reste
+la plus proche du SABR effectif et la plus régulière. C'est cette sélection qui
+donne une interprétation robuste à \(L-1\) comme erreur de projection.
+
+\section{XI. Liste de tâches concrètes à coder ensuite}
+
+\begin{enumerate}[leftmargin=*]
+  \item Implémenter une structure de paramètres cross :
+        \((\alpha_i,A_0^i,\nu_i,c,\rho_{ij},r)\), avec vérification que la
+        matrice \(\mathcal R\) est positive semi-définie.
+  \item Coder les formules
+        \(\aeff,\nueff,\rhoeff\) de
+        \eqref{eq:alpha-eff}--\eqref{eq:rho-eff}.
+  \item Ajouter des tests unitaires sur des cas limites :
+        facteur 2 nul, \(r=1\), \(\nu_1=\nu_2\), corrélations nulles,
+        \(D=0\).
+  \item Simuler le modèle cross et le SABR effectif avec les mêmes seeds pour
+        comparer les smiles Monte Carlo.
+  \item Construire une routine de pricing vanille et d'inversion en volatilité
+        implicite.
+  \item Calculer la matrice de sensibilité \(J\) par différentiation finie,
+        pathwise ou automatique, puis analyser ses valeurs singulières.
+  \item Construire une interpolation lisse/arbitrage-free des cinq quotes, ou
+        au minimum une interpolation convexe en prix de call.
+  \item Implémenter Dupire si une surface complète est disponible.
+  \item Implémenter l'estimation particulaire de
+        \(\E[\aeff^2A_t^2\mid X_t=K]\) par noyau gaussien, Epanechnikov ou
+        splines locales.
+  \item Calculer \(L_{\mathrm{raw}}\), puis appliquer un smoothing
+        régularisé.
+  \item Implémenter une paramétrisation positive
+        \(L=\exp(g)\) sur une base de splines ou sur une grille.
+  \item Résoudre le problème de calibration régularisée avec pénalités
+        \(\lambda,\eta,\gamma\).
+  \item Resimuler le modèle SLV effectif et comparer les smiles cross,
+        SABR effectif et SLV corrigé.
+  \item Mesurer les diagnostics
+        \(\|L-1\|\), \(\|\partial_xL\|\), \(\|\partial_tL\|\), ainsi que la
+        stabilité aux perturbations de quotes.
+  \item Écrire un notebook de recherche produisant :
+        smiles comparés, singular values de \(J\), heatmap de \(L-1\), et
+        rapport de stabilité.
+\end{enumerate}
+
+\end{document}
